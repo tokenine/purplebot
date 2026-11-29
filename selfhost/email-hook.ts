@@ -84,12 +84,18 @@ async function sendByCurl(email: string, text: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  // TLS is optional: a hook on a private docker network takes plain HTTP. Set
+  // TLS_CERT and TLS_KEY to a certificate pair to serve HTTPS.
+  const tls =
+    process.env.TLS_CERT && process.env.TLS_KEY
+      ? {
+          cert: await Bun.file(process.env.TLS_CERT).text(),
+          key: await Bun.file(process.env.TLS_KEY).text(),
+        }
+      : undefined;
   Bun.serve({
     port: PORT,
-    tls: {
-      cert: await Bun.file(process.env.TLS_CERT ?? "").text(),
-      key: await Bun.file(process.env.TLS_KEY ?? "").text(),
-    },
+    ...(tls ? { tls } : {}),
     async fetch(request) {
       const url = new URL(request.url);
       if (url.pathname !== "/email-code") return new Response("not found\n", { status: 404 });

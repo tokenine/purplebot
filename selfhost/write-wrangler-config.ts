@@ -77,8 +77,8 @@ const hostedServersEnabled = env.get("HOSTED_SERVERS_ENABLED")?.trim() || "false
 
 if (!remoteSignalUrl.startsWith("wss://")) fail("REMOTE_SIGNAL_URL must be a wss:// URL.");
 if (!/^https:\/\//u.test(apiDomain)) fail("API_DOMAIN must be an https:// origin.");
-if (emailDeliveryMode === "webhook" && !/^https:\/\//u.test(emailDeliveryWebhookUrl)) {
-  fail("EMAIL_DELIVERY_WEBHOOK_URL must be an https:// origin when EMAIL_DELIVERY_MODE=webhook.");
+if (emailDeliveryMode === "webhook" && !/^https?:\/\//u.test(emailDeliveryWebhookUrl)) {
+  fail("EMAIL_DELIVERY_WEBHOOK_URL must be an http(s) origin when EMAIL_DELIVERY_MODE=webhook.");
 }
 
 const config = {
