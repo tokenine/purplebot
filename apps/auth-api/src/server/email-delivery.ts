@@ -73,7 +73,9 @@ export function createEmailCodeDelivery(
   const webhookUrl = bindings.EMAIL_DELIVERY_WEBHOOK_URL?.trim();
   if (!webhookUrl) return null;
   const url = new URL(webhookUrl);
-  if (url.protocol !== "https:") {
+  // HTTPS for a public hook; plain HTTP for a hook on the same private docker
+  // network as the account service (see selfhost/env.auth-api.example).
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
     throw new Error("EMAIL_DELIVERY_WEBHOOK_URL must use HTTPS.");
   }
   const secret = bindings.EMAIL_DELIVERY_WEBHOOK_SECRET?.trim();

@@ -28,10 +28,15 @@ services:
     container_name: dometel
     restart: unless-stopped
     volumes:
-      - ./app/auth-api:/app/auth-api:ro
-      - ./state:/data/state
+      # wrangler writes .wrangler/tmp next to the built config at startup
+      - ../app/auth-api:/app/auth-api
+      - ../state:/data/state
     networks: [web, internal]
+    # Traefik derives compose containers' default names from service-project
+    # (dometel-dometel.ai7.work), so the router is stated in full instead.
     labels:
+      traefik.http.routers.dometel.rule: Host(`dometel.ai7.work`)
+      traefik.http.routers.dometel.entrypoints: web
       traefik.http.services.dometel.loadbalancer.server.port: "8787"
 
   dometel-email-hook:
@@ -87,6 +92,8 @@ services:
       REMOTE_MAX_MESSAGES_PER_MINUTE: ${REMOTE_MAX_MESSAGES_PER_MINUTE:-600}
     networks: [web, internal]
     labels:
+      traefik.http.routers.dometel-signal.rule: Host(`dometel-signal.ai7.work`)
+      traefik.http.routers.dometel-signal.entrypoints: web
       traefik.http.services.dometel-signal.loadbalancer.server.port: "8443"
 
   # workerd in dev mode does not run cron timers on its own. This loop fires the
