@@ -86,6 +86,16 @@ for (const line of readFileSync(secretsPath, "utf8").split("\n")) {
     .replace(/^["']|["']$/gu, "");
   if (value) lines.push(`${key}=${value}`);
 }
+// In SMTP mode the Worker also needs the SMTP password, which deploy.sh keeps
+// in the auth settings (selfhost/.env.auth-api), not in the secrets file.
+const authEnvPath = join(selfhostRoot, ".env.auth-api");
+if (existsSync(authEnvPath)) {
+  for (const line of readFileSync(authEnvPath, "utf8").split("\n")) {
+    if (!line.startsWith("EMAIL_SMTP_PASSWORD=")) continue;
+    const value = line.slice(line.indexOf("=") + 1).trim();
+    if (value) lines.push(`EMAIL_SMTP_PASSWORD=${value}`);
+  }
+}
 const missing = wanted.filter((key) => !lines.some((line) => line.startsWith(`${key}=`)));
 if (missing.length) fail(`missing secrets in ${secretsPath}: ${missing.join(", ")}`);
 await writeFile(join(distServer, ".dev.vars"), `${lines.join("\n")}\n`, { mode: 0o600 });

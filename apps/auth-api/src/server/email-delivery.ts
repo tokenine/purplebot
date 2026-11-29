@@ -88,10 +88,16 @@ export function createEmailCodeDelivery(
           body: JSON.stringify(message),
           signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
         }),
-      catch: () => new EmailDeliveryError({ message: "email_delivery_unknown" }),
+      catch: (error) => {
+        console.error("email hook fetch failed:", error instanceof Error ? error.message : error);
+        return new EmailDeliveryError({ message: "email_delivery_unknown" });
+      },
     });
     if (response.status === 429) return yield* new EmailDeliveryError({ message: RATE_LIMITED_DELIVERY_ERROR });
-    if (!response.ok) return yield* new EmailDeliveryError({ message: "email_delivery_webhook_failed" });
+    if (!response.ok) {
+      console.error("email hook responded", response.status);
+      return yield* new EmailDeliveryError({ message: "email_delivery_webhook_failed" });
+    }
   });
   return { send };
 }
