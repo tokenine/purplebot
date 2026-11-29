@@ -1,0 +1,22 @@
+# The Docker account service: the Worker of apps/auth-api on the workerd runtime
+# (through wrangler dev), instead of a Cloudflare deployment. The build step has
+# already produced apps/auth-api/dist (see selfhost/README.md, the Docker account
+# service). This image carries only the runtime; the built worker, its assets,
+# the D1 migrations and the state come in as mounts:
+#
+#   -v $SELFHOST_DIR/app/auth-api:/app/auth-api:ro   (dist + migrations)
+#   -v $SELFHOST_DIR/state:/data/state               (D1 SQLite + local R2 + cache)
+#
+#   docker build -f selfhost/Dockerfile.auth-api -t purplebot-auth-api selfhost/
+FROM node:22-bookworm-slim
+
+RUN npm install --global wrangler@4.152.0
+
+# No update or telemetry traffic from a self-hosted server.
+ENV WRANGLER_SEND_METRICS=false \
+    CI=true \
+    HOME=/tmp
+
+WORKDIR /app
+EXPOSE 8787
+CMD ["wrangler", "dev", "--config", "/app/auth-api/dist/server/wrangler.json", "--persist-to", "/data/state", "--ip", "0.0.0.0", "--port", "8787"]
