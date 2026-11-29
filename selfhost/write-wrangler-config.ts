@@ -16,7 +16,11 @@ import { fileURLToPath } from "node:url";
 
 const selfhostRoot = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(selfhostRoot, "..");
-const envPath = join(selfhostRoot, ".env.auth-api");
+// Optional argument: the settings file of the customer to build for
+// (default: selfhost/.env.auth-api).
+const envPath = process.argv[2]?.trim()
+  ? join(selfhostRoot, process.argv[2].trim())
+  : join(selfhostRoot, ".env.auth-api");
 
 function fail(message: string): never {
   console.error(`write-wrangler-config: ${message}`);

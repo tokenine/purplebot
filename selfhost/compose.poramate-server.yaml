@@ -1,0 +1,31 @@
+# The PurpleBot server of one customer (this file: poramate.ai7.work). It joins
+# nothing: it dials out to the account service and to Signal. The image comes
+# from the AppImage built in /data/purplebot (selfhost/build-server-image.sh).
+#
+#   docker compose -f selfhost/compose.poramate-server.yaml \
+#     --env-file selfhost/.env.poramate-server up -d
+#   docker exec -it poramate-server purplebot login            (email code)
+#   docker exec -i poramate-server purplebot login --claim     (operator claim)
+#   docker exec poramate-server purplebot status
+services:
+  poramate-server:
+    image: ${PURPLEBOT_IMAGE:-ghcr.io/tokenine/purplebot:latest}
+    container_name: poramate-server
+    restart: unless-stopped
+    # Keep the seccomp profile: it lets the Electron sandbox stay on inside the container.
+    security_opt:
+      - seccomp=./seccomp.json
+      - no-new-privileges:true
+    shm_size: 1g
+    stop_grace_period: 60s
+    environment:
+      OPENBOT_AUTH_API_URL: ${OPENBOT_AUTH_API_URL:?OPENBOT_AUTH_API_URL is required}
+      OPENBOT_REMOTE_SIGNAL_URL: ${OPENBOT_REMOTE_SIGNAL_URL:?OPENBOT_REMOTE_SIGNAL_URL is required}
+      OPENBOT_DISPLAY_SIZE: ${OPENBOT_DISPLAY_SIZE:-1920x1080}
+    volumes:
+      - poramate-data:/data
+    labels:
+      - traefik.enable=false
+
+volumes:
+  poramate-data:

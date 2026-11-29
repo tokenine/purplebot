@@ -19,7 +19,8 @@ import { fileURLToPath } from "node:url";
 
 const selfhostRoot = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(selfhostRoot, "..");
-const apiRoot = process.argv[2]?.trim() || join(repoRoot, "apps", "auth-api");
+const apiRootArg = process.argv[2]?.trim();
+const apiRoot = apiRootArg ? join(repoRoot, apiRootArg) : join(repoRoot, "apps", "auth-api");
 const distServer = join(apiRoot, "dist", "server");
 
 function fail(message: string): never {
@@ -64,7 +65,11 @@ ${shimMarker}
 }
 
 // 2. The dev secrets.
-const secretsPath = join(selfhostRoot, ".env.server-secrets");
+// Optional arguments: the auth settings file (argv[3], for EMAIL_SMTP_PASSWORD)
+// and the secrets file (argv[4]) of the customer to build for.
+const secretsPath = process.argv[4]?.trim()
+  ? join(selfhostRoot, process.argv[4].trim())
+  : join(selfhostRoot, ".env.server-secrets");
 if (!existsSync(secretsPath)) fail(`${secretsPath} is missing. Run the secrets step first.`);
 const wanted = [
   "SKILLS_ADMIN_TOKEN",
@@ -92,7 +97,9 @@ for (const line of readFileSync(secretsPath, "utf8").split("\n")) {
 }
 // In SMTP mode the Worker also needs the SMTP password, which deploy.sh keeps
 // in the auth settings (selfhost/.env.auth-api), not in the secrets file.
-const authEnvPath = join(selfhostRoot, ".env.auth-api");
+const authEnvPath = process.argv[3]?.trim()
+  ? join(selfhostRoot, process.argv[3].trim())
+  : join(selfhostRoot, ".env.auth-api");
 if (existsSync(authEnvPath)) {
   for (const line of readFileSync(authEnvPath, "utf8").split("\n")) {
     if (!line.startsWith("EMAIL_SMTP_PASSWORD=")) continue;

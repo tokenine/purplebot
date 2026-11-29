@@ -1,0 +1,102 @@
+# The Docker account service of the poramate customer (poramate.ai7.work).
+# Everything that was a Cloudflare Worker, D1 or R2 runs on this host instead:
+#   poramate            the account service: the Worker of apps/auth-api on workerd
+#                      (landing, sign-in codes, web client at /app, the APIs)
+#   Sign-in codes go straight out by SMTP from the account service
+#                      (EMAIL_DELIVERY_MODE=smtp; no email hook container).
+#   poramate-signal     the connection between clients and the server. TLS ends at
+#                      Traefik, so the server itself runs without a certificate.
+#   poramate-cron       fires the two cron triggers of the account service.
+#
+# Layout on the server (see selfhost/README.md):
+#   /data/poramate/selfhost   this file, .env.poramate, the Dockerfiles
+#   /data/poramate/app        the built worker (dist) and the D1 migrations
+#   /data/poramate/state      the SQLite database, the local R2 files, the cache
+#
+#   docker compose -f selfhost/compose.poramate.yaml --env-file selfhost/.env.poramate up -d --build
+#
+# Traefik (running on this host, network "web") routes by container name:
+# poramate.ai7.work and poramate-signal.ai7.work come from the wildcard record.
+name: poramate
+
+services:
+  poramate:
+    image: purplebot-auth-api:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.auth-api
+    container_name: poramate
+    restart: unless-stopped
+    volumes:
+      # wrangler writes .wrangler/tmp next to the built config at startup
+      - ../app/auth-api:/app/auth-api
+      - ../state:/data/state
+    networks: [web, internal]
+    # Traefik derives compose containers' default names from service-project
+    # (poramate-poramate.ai7.work), so the router is stated in full instead.
+    labels:
+      traefik.http.routers.poramate.rule: Host(`poramate.ai7.work`)
+      traefik.http.routers.poramate.entrypoints: web
+      traefik.http.services.poramate.loadbalancer.server.port: "8787"
+
+  poramate-signal:
+    build:
+      context: ${PURPLEBOT_REPO_DIR:-/data/purplebot}
+      dockerfile: remote/api/Dockerfile
+      args:
+        OPENBOT_SOURCE_COMMIT: ${OPENBOT_SOURCE_COMMIT:-unknown}
+    container_name: poramate-signal
+    restart: unless-stopped
+    environment:
+      REMOTE_SIGNAL_HOST: 0.0.0.0
+      REMOTE_SIGNAL_PORT: 8443
+      REMOTE_HEALTH_HOST: 0.0.0.0
+      REMOTE_HEALTH_PORT: 8080
+      REMOTE_TLS_DISABLED: "true"
+      REMOTE_TRUST_PROXY: "true"
+      REMOTE_TICKET_JWKS_URL: http://poramate:8787/.well-known/jwks.json
+      REMOTE_CONTROL_PLANE_URL: http://poramate:8787
+      REMOTE_SESSION_SECRET: ${REMOTE_SESSION_SECRET:?REMOTE_SESSION_SECRET is required}
+      REMOTE_AUTH_WEBHOOK_SECRET: ${REMOTE_AUTH_WEBHOOK_SECRET:?REMOTE_AUTH_WEBHOOK_SECRET is required}
+      REMOTE_METRICS_TOKEN: ${REMOTE_METRICS_TOKEN:?REMOTE_METRICS_TOKEN is required}
+      TURN_SHARED_SECRET: ${TURN_SHARED_SECRET:?TURN_SHARED_SECRET is required}
+      TURN_HOST: ${TURN_DOMAIN:?TURN_DOMAIN is required}
+      TURN_PORT: "3478"
+      TURN_TLS_PORT: "5349"
+      REMOTE_MAX_CONNECTIONS_PER_USER: ${REMOTE_MAX_CONNECTIONS_PER_USER:-32}
+      REMOTE_MAX_CONNECTIONS_PER_IP: ${REMOTE_MAX_CONNECTIONS_PER_IP:-32}
+      REMOTE_MAX_MESSAGES_PER_MINUTE: ${REMOTE_MAX_MESSAGES_PER_MINUTE:-600}
+    networks: [web, internal]
+    labels:
+      traefik.http.routers.poramate-signal.rule: Host(`poramate-signal.ai7.work`)
+      traefik.http.routers.poramate-signal.entrypoints: web
+      traefik.http.services.poramate-signal.loadbalancer.server.port: "8443"
+
+  # workerd in dev mode does not run cron timers on its own. This loop fires the
+  # two cron triggers of the account service: */1 every minute (signal entry
+  # check, auth-event delivery, retention at 00:00 UTC), */5 on the fives.
+  poramate-cron:
+    image: curlimages/curl:latest
+    container_name: poramate-cron
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          curl -fsS "http://poramate:8787/__scheduled?cron=%2A%2F1+*+*+*+*" > /dev/null 2>&1 || true
+          m="$$(date +%-M)"
+          if [ "$$((m % 5))" = "0" ]; then
+            curl -fsS "http://poramate:8787/__scheduled?cron=%2A%2F5+*+*+*+*" > /dev/null 2>&1 || true
+          fi
+          sleep 60
+        done
+    networks: [internal]
+    labels:
+      - traefik.enable=false
+    depends_on:
+      - poramate
+
+networks:
+  web:
+    external: true
+  internal:
