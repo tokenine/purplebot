@@ -78,6 +78,61 @@ Sign in to Cloudflare once before: `cd apps/auth-api && bunx wrangler login`.
 Check: `curl -fsS https://purple-api.example.com/health/live` returns
 `{"status":"ok"}`. A new domain can take some minutes to resolve.
 
+## 2b. Account service in Docker (no Cloudflare deployment)
+
+The account service can also run on the Linux server itself: the built Worker
+serves from the workerd runtime through `wrangler dev`, D1 becomes a SQLite
+file and R2 becomes files on disk. No Cloudflare Workers account is needed;
+only the SMTP credential stays Cloudflare's (Email Routing), because the
+sign-in code leaves by SMTP straight from the account service
+(`EMAIL_DELIVERY_MODE=smtp`).
+
+On the computer that builds (Bun installed):
+
+1. Fill in `selfhost/.env.auth-api` (domains, SMTP, `EMAIL_DELIVERY_MODE=smtp`).
+   `SIGNAL_DOMAIN` is the public address of Signal; the email hook plays no
+   part here.
+2. Regenerate the Worker settings and build:
+
+   ```sh
+   bun selfhost/write-wrangler-config.ts
+   cd apps/auth-api && bun run build && bun ../../selfhost/prepare-worker-dist.ts
+   ```
+
+3. Upload to the server, then migrate and start there:
+
+   ```sh
+   rsync -a apps/auth-api/dist apps/auth-api/migrations server:/data/<name>/app/auth-api/
+   rsync -a selfhost/Dockerfile.auth-api selfhost/compose.dometel.yaml \
+     selfhost/.env.dometel selfhost/seccomp.json selfhost/compose.dometel-server.yaml \
+     selfhost/.env.dometel-server server:/data/<name>/selfhost/
+   ```
+
+   On the server (`/data/<name>` = SELFHOST_DIR of that customer):
+
+   ```sh
+   cd /data/<name>/selfhost
+   docker build -f Dockerfile.auth-api -t purplebot-auth-api:latest .
+   docker run --rm -v ../app/auth-api:/app/auth-api:ro -v ../state:/data/state \
+     purplebot-auth-api:latest wrangler d1 migrations apply DB \
+     --config /app/auth-api/dist/server/wrangler.json --local --persist-to /data/state
+   docker compose -f compose.dometel.yaml --env-file .env.dometel up -d --build
+   ```
+
+   Rename the services and the state paths per customer: every customer gets
+   their own compose project, their own SQLite state directory and their own
+   Signal. The containers `dometel` and `dometel-signal` carry explicit Traefik
+   router labels, because Traefik v3 derives the default rule of a compose
+   container from service-project (`dometel-dometel.ai7.work`), not from the
+   container name.
+
+4. The server container (step 4 of the main guide) runs unchanged, with its own
+   compose file (`compose.dometel-server.yaml`).
+
+Checks: `curl https://<name>.ai7.work/health/live`, then the web client at
+`/app`, then a sign-in code. The `dometel-cron` container fires the Worker's
+cron triggers every minute through the scheduled shim; it must stay running.
+
 ## 3. Signal, TURN and the email hook
 
 ```sh
