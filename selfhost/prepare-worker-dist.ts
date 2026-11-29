@@ -73,6 +73,10 @@ const wanted = [
   "REMOTE_TICKET_PUBLIC_JWKS",
   "REMOTE_AUTH_WEBHOOK_SECRET",
   "EMAIL_DELIVERY_WEBHOOK_SECRET",
+  // The operator route for server claims (login --claim) checks this token.
+  // It has to be in the config's secrets list as well, or the built worker
+  // never sees it (see write-wrangler-config.ts).
+  "SERVER_CLAIMS_ADMIN_TOKEN",
 ];
 const lines: string[] = [];
 for (const line of readFileSync(secretsPath, "utf8").split("\n")) {

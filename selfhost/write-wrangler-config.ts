@@ -102,6 +102,8 @@ const config = {
       "REMOTE_TICKET_PRIVATE_JWK",
       "REMOTE_TICKET_PUBLIC_JWKS",
       "REMOTE_AUTH_WEBHOOK_SECRET",
+      // The operator route for server claims (login --claim) checks this token.
+      "SERVER_CLAIMS_ADMIN_TOKEN",
     ],
   },
   vars: {
